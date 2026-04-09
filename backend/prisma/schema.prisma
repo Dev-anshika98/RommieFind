@@ -1,0 +1,252 @@
+// This is your Prisma schema file
+// Learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum PropertyType {
+  PG
+  FLAT
+  COLIVING
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  ANY
+}
+
+enum MatchStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+enum ReportType {
+  FAKE_LISTING
+  SUSPICIOUS_USER
+  SPAM
+  INAPPROPRIATE
+  OTHER
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  password      String
+  name          String
+  avatar        String?
+  phone         String?
+  isVerified    Boolean   @default(false)
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  profile           UserProfile?
+  listings          Listing[]
+  sentMessages      Message[]         @relation("SentMessages")
+  receivedMessages  Message[]         @relation("ReceivedMessages")
+  matchesAsUser1    Match[]           @relation("MatchUser1")
+  matchesAsUser2    Match[]           @relation("MatchUser2")
+  reportsSubmitted  SafetyReport[]    @relation("Reporter")
+  reportsReceived   SafetyReport[]    @relation("Reported")
+  conversationsAsUser1 Conversation[] @relation("ConversationUser1")
+  conversationsAsUser2 Conversation[] @relation("ConversationUser2")
+  savedListings     SavedListing[]
+  refreshTokens     RefreshToken[]
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("refresh_tokens")
+}
+
+model UserProfile {
+  id              String    @id @default(cuid())
+  userId          String    @unique
+  age             Int?
+  gender          Gender    @default(ANY)
+  occupation      String?
+  bio             String?
+  // Preferences
+  budgetMin       Int?
+  budgetMax       Int?
+  preferredCity   String?
+  preferredAreas  String[]  // Array of preferred areas
+  moveInDate      DateTime?
+  stayDuration    String?   // "3 months", "6 months", "1 year", "flexible"
+  // Lifestyle preferences (scored 1-5)
+  sleepSchedule   String?   // "early_bird", "night_owl", "flexible"
+  cleanlinessLevel Int?     @default(3) // 1-5
+  noiseTolerance   Int?     @default(3) // 1-5
+  smokingAllowed   Boolean  @default(false)
+  petsAllowed      Boolean  @default(false)
+  guestsAllowed    Boolean  @default(true)
+  workFromHome     Boolean  @default(false)
+  // Interests & hobbies
+  interests       String[]
+  languages       String[]
+  // Deal breakers
+  dealBreakers    String[]
+  // Profile completion
+  isComplete      Boolean   @default(false)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_profiles")
+}
+
+model Listing {
+  id              String        @id @default(cuid())
+  userId          String
+  title           String
+  description     String        @db.Text
+  propertyType    PropertyType
+  rent            Int           // Monthly rent in INR
+  deposit         Int?
+  city            String
+  area            String
+  address         String?
+  pincode         String?
+  // Room details
+  totalRooms      Int?
+  availableRooms  Int           @default(1)
+  furnished       Boolean       @default(false)
+  // Preferences
+  preferredGender Gender        @default(ANY)
+  occupationPref  String?       // "student", "working", "any"
+  // Amenities (stored as array)
+  amenities       String[]
+  // Rules
+  rules           String[]
+  // Photos
+  photos          String[]
+  // Availability
+  availableFrom   DateTime
+  isAvailable     Boolean       @default(true)
+  // AI generated flag
+  aiGenerated     Boolean       @default(false)
+  // Safety score (0-100, set by AI)
+  safetyScore     Int?
+  safetyFlags     String[]
+  // Metadata
+  views           Int           @default(0)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  // Relations
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  matches       Match[]
+  messages      Message[]
+  conversations Conversation[]
+  savedBy       SavedListing[]
+  reports       SafetyReport[]
+
+  @@map("listings")
+}
+
+model Match {
+  id            String      @id @default(cuid())
+  userId1       String      // The user who initiated or is being matched
+  userId2       String      // The potential roommate
+  listingId     String?     // Optional: related listing
+  score         Float       // Compatibility score 0-100
+  scoreDetails  Json?       // Breakdown of score by category
+  aiReasoning   String?     @db.Text
+  status        MatchStatus @default(PENDING)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  user1   User     @relation("MatchUser1", fields: [userId1], references: [id], onDelete: Cascade)
+  user2   User     @relation("MatchUser2", fields: [userId2], references: [id], onDelete: Cascade)
+  listing Listing? @relation(fields: [listingId], references: [id], onDelete: SetNull)
+
+  @@unique([userId1, userId2])
+  @@map("matches")
+}
+
+model Conversation {
+  id          String    @id @default(cuid())
+  user1Id     String
+  user2Id     String
+  listingId   String?
+  lastMessage String?
+  lastMessageAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  user1    User      @relation("ConversationUser1", fields: [user1Id], references: [id], onDelete: Cascade)
+  user2    User      @relation("ConversationUser2", fields: [user2Id], references: [id], onDelete: Cascade)
+  listing  Listing?  @relation(fields: [listingId], references: [id], onDelete: SetNull)
+  messages Message[]
+
+  @@unique([user1Id, user2Id, listingId])
+  @@map("conversations")
+}
+
+model Message {
+  id             String   @id @default(cuid())
+  conversationId String
+  senderId       String
+  receiverId     String
+  listingId      String?
+  content        String   @db.Text
+  isRead         Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User         @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver     User         @relation("ReceivedMessages", fields: [receiverId], references: [id], onDelete: Cascade)
+  listing      Listing?     @relation(fields: [listingId], references: [id], onDelete: SetNull)
+
+  @@map("messages")
+}
+
+model SavedListing {
+  id        String   @id @default(cuid())
+  userId    String
+  listingId String
+  createdAt DateTime @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  listing Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, listingId])
+  @@map("saved_listings")
+}
+
+model SafetyReport {
+  id          String     @id @default(cuid())
+  reporterId  String
+  reportedId  String?    // Reported user (if applicable)
+  listingId   String?    // Reported listing (if applicable)
+  type        ReportType
+  description String     @db.Text
+  aiAnalysis  String?    @db.Text
+  isResolved  Boolean    @default(false)
+  createdAt   DateTime   @default(now())
+
+  reporter User     @relation("Reporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reported User?    @relation("Reported", fields: [reportedId], references: [id], onDelete: SetNull)
+  listing  Listing? @relation(fields: [listingId], references: [id], onDelete: SetNull)
+
+  @@map("safety_reports")
+}
