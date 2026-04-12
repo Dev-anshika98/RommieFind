@@ -319,7 +319,7 @@ export default function LandingPage() {
               <Link href="/auth/login" className="hover:text-white transition-colors">Login</Link>
             </div>
             <div className="text-sm">
-              © 2024 RoomieAI. Made with ❤️ in India.
+               RoomieAI. Made with ❤️.
             </div>
           </div>
         </div>
