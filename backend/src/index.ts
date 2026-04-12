@@ -22,6 +22,7 @@ import { errorHandler, notFound } from './middleware/errorHandler';
 // Initialize
 export const prisma = new PrismaClient();
 const app = express();
+app.set('trust proxy', 1);
 const httpServer = createServer(app);
 
 // Socket.io setup

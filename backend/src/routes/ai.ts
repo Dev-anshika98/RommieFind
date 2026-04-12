@@ -123,23 +123,7 @@ router.get('/my-matches', authenticate, async (req: AuthRequest, res: Response) 
     return;
   }
 
-  // Get users with complete profiles in same preferred city, exclude self
-  const potentialMatches = await prisma.user.findMany({
-    where: {
-      id: { not: req.user!.id },
-      isActive: true,
-      profile: {
-        isComplete: true,
-        preferredCity: myProfile.preferredCity || undefined,
-        budgetMin: { lte: (myProfile.budgetMax || 50000) },
-        budgetMax: { gte: (myProfile.budgetMin || 0) },
-      },
-    },
-    include: { profile: true },
-    take: 20,
-  });
-
-  // Get existing matches
+  // Get existing scored matches
   const existingMatches = await prisma.match.findMany({
     where: {
       OR: [{ userId1: req.user!.id }, { userId2: req.user!.id }],
@@ -151,7 +135,39 @@ router.get('/my-matches', authenticate, async (req: AuthRequest, res: Response) 
     orderBy: { score: 'desc' },
   });
 
-  // Format matches: show the other user
+  // IDs already scored
+  const scoredUserIds = new Set(
+    existingMatches.map((m) => (m.userId1 === req.user!.id ? m.userId2 : m.userId1))
+  );
+
+  // Find users not yet scored — with complete profiles
+  const potentialMatches = await prisma.user.findMany({
+    where: {
+      id: { not: req.user!.id, notIn: [...scoredUserIds] },
+      isActive: true,
+      profile: { isComplete: true },
+    },
+    select: {
+      id: true,
+      name: true,
+      avatar: true,
+      isVerified: true,
+      profile: {
+        select: {
+          age: true,
+          gender: true,
+          occupation: true,
+          preferredCity: true,
+          budgetMin: true,
+          budgetMax: true,
+          sleepSchedule: true,
+        },
+      },
+    },
+    take: 20,
+  });
+
+  // Format scored matches
   const formattedMatches = existingMatches.map((m) => ({
     ...m,
     otherUser: m.userId1 === req.user!.id ? m.user2 : m.user1,
@@ -162,7 +178,7 @@ router.get('/my-matches', authenticate, async (req: AuthRequest, res: Response) 
     success: true,
     data: {
       matches: formattedMatches,
-      potentialMatchCount: potentialMatches.length,
+      potentialMatches,
     },
   });
 });

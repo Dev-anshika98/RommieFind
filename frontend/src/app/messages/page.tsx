@@ -9,7 +9,7 @@ import {
   ArrowLeft, Home,
 } from 'lucide-react';
 import { messagesApi } from '@/lib/api';
-import { getUser, getAccessToken, getAvatarUrl } from '@/lib/auth';
+import { getUser, getAccessToken, getAvatarUrl, AuthUser } from '@/lib/auth';
 import Link from 'next/link';
 import { format } from 'date-fns';
 
@@ -18,7 +18,7 @@ let socket: Socket | null = null;
 export default function MessagesPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const user = getUser();
+  const [user, setUser] = useState<AuthUser | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const [conversations, setConversations] = useState<any[]>([]);
@@ -33,7 +33,9 @@ export default function MessagesPage() {
   const [search, setSearch] = useState('');
 
   useEffect(() => {
-    if (!user) { router.push('/auth/login'); return; }
+    const u = getUser();
+    if (!u) { router.push('/auth/login'); return; }
+    setUser(u);
     fetchConversations();
     initSocket();
 

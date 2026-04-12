@@ -8,7 +8,7 @@ import {
 } from '../types';
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!);
-const MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+const MODEL = process.env.GEMINI_MODEL || 'gemini-1.5-flash';
 
 // Retry helper with exponential backoff for 503/429 errors
 async function withRetry<T>(fn: () => Promise<T>, retries = 3): Promise<T> {
